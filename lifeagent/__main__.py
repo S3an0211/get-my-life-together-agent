@@ -11,6 +11,7 @@ from .core import Agent
 async def amain() -> None:
     settings = Settings.from_env()
     agent = Agent(settings)
+    await agent.start_plugins()
     running = []
     for name in settings.frontends:
         fe = frontends.get(name)(settings)
@@ -24,6 +25,7 @@ async def amain() -> None:
     try:
         await agent.run_background()
     finally:
+        await agent.stop_plugins()
         for fe in running:
             try:
                 await fe.stop()

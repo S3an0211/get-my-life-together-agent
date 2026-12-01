@@ -137,3 +137,10 @@ def test_telegram_frontend_builds():
     app = TelegramFrontend(s).build()
     assert len(app.handlers[0]) == 3
     assert markup([[("A", "x")]]).inline_keyboard[0][0].callback_data == "x"
+
+
+def test_focus_is_core_command():
+    a = make_agent()
+    assert "Focus until" in run(a.command("focus", ["25"])).text
+    assert a.store.get("focus_until")
+    assert "ended" in run(a.command("unfocus", [])).text

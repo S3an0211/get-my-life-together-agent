@@ -78,6 +78,19 @@ class Settings:
     pc_block_browsers: bool = False
     # After bedtime (quiet_start), treat distractions as blocked too.
     bedtime_lockout: bool = True
+    # Phone plugin: an HTTP endpoint the phone (MacroDroid) talks to, over Tailscale.
+    phone_enabled: bool = False
+    phone_bind: str = "0.0.0.0"
+    phone_port: int = 8787
+    phone_token: str = ""  # empty = generate one and keep it in the database
+    # Matched case-insensitively against the Android package name and app label.
+    phone_distractions: list[str] = field(default_factory=lambda: [
+        "instagram", "tiktok", "musically", "youtube", "facebook", "katana", "reddit", "twitter",
+        "threads", "netflix", "twitch", "dcard", "shopee",
+    ])
+    # MacroDroid webhook base, e.g. https://trigger.macrodroid.com/<device-id>
+    # The agent calls <base>/bedtime_on and <base>/bedtime_off at the edges of quiet hours.
+    phone_webhook: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -115,4 +128,11 @@ class Settings:
         s.block_after_level = int(e.get("LIFEAGENT_BLOCK_AFTER_LEVEL", "2"))
         s.pc_block_browsers = _bool(e.get("LIFEAGENT_PC_BLOCK_BROWSERS", "0"))
         s.bedtime_lockout = _bool(e.get("LIFEAGENT_BEDTIME_LOCKOUT", "1"))
+        s.phone_enabled = _bool(e.get("LIFEAGENT_PHONE", "0"))
+        s.phone_bind = e.get("LIFEAGENT_PHONE_BIND", "0.0.0.0")
+        s.phone_port = int(e.get("LIFEAGENT_PHONE_PORT", "8787"))
+        s.phone_token = e.get("LIFEAGENT_PHONE_TOKEN", "")
+        if e.get("LIFEAGENT_PHONE_DISTRACTIONS"):
+            s.phone_distractions = [d.strip().lower() for d in e["LIFEAGENT_PHONE_DISTRACTIONS"].split(",") if d.strip()]
+        s.phone_webhook = e.get("LIFEAGENT_PHONE_WEBHOOK", "").rstrip("/")
         return s

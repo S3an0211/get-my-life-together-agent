@@ -13,15 +13,13 @@ Everything from the original wish list, mapped to a phase. Each new feature is a
 - Expense logging
 - Claude brain via the `claude` CLI (plan limits), sub-agents run in parallel
 
-## Phase 2: phone (Samsung S23)
+## Phase 2: phone (Samsung S23) ✅
 
-The phone is where most drift happens. Android allows far more than iOS here.
-
-- **Network:** Tailscale on PC (WSL) and phone, so the phone can reach the agent privately without opening ports.
-- **Reporting:** a small HTTP endpoint on the agent; MacroDroid (or Tasker) posts "app opened / closed" and screen-on events → phone screen time in the same log as the PC.
-- **Blocking:** MacroDroid macro "when a blocked app opens and agent says locked → go home + toast". The agent exposes `/phone/locked` so the macro can ask.
-- **Bedtime:** the agent turns on Samsung Bedtime mode / Do Not Disturb through a MacroDroid webhook at lights-out and turns it off in the morning.
-- Later, if MacroDroid is too limited: a tiny companion app using UsageStats + an Accessibility service.
+- Phone plugin: HTTP endpoint over Tailscale, MacroDroid macros report app opens/closes and screen events
+- Gatekeeper: MacroDroid asks the agent before a distracting app opens and goes Home when a lockdown applies
+- Lockdown rules shared with the PC (focus, bedtime, escalated overdue tasks)
+- Phone screen time, late-night unlock counting, optional Do Not Disturb at bedtime via MacroDroid webhook
+- Later, if MacroDroid is too limited: a small companion app using UsageStats + an Accessibility service
 
 ## Phase 3: calendar and planning
 
