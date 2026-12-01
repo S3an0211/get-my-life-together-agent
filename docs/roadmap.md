@@ -34,11 +34,14 @@ The phone is where most drift happens. Android allows far more than iOS here.
 - Sleep: bedtime/wake targets that shift gradually (15 min per few days), backed by phone bedtime mode and PC lockout.
 - Optional data from Samsung Health / Health Connect via the phone automation.
 
-## Phase 5: "use the whole plan" background agents
+## Phase 5: delegate work to Claude (you assign, it runs)
 
-- Scheduled background jobs that spend spare plan capacity on useful work: news digest on topics I care about, learning queue summaries, research for upcoming tasks.
-- Usage tracker for plan limits so the agent knows how much budget is left in the window.
-- Multiple jobs in parallel via `Brain.run_many`.
+The goal is to make full use of the plan, but on work I choose. The agent never goes looking for work on its own.
+
+- `/job <what to do>`: hand a task to a background Claude sub-agent; it runs while I do other things and reports back in chat when done.
+- Several jobs at once via `Brain.run_many`, with a cap so they don't trip rate limits.
+- `/jobs` to see what's running or queued, and cancel.
+- Usage tracker for plan limits so I can see how much is left in the window and queue more if there's room.
 
 ## Phase 6: extras
 
