@@ -25,19 +25,8 @@ class PCWatchPlugin(Plugin):
 
     def commands(self):
         return {
-            "focus": Command(self.cmd_focus, "/focus [minutes]  distractions get called out (and closed, if blocking is on)"),
-            "unfocus": Command(self.cmd_unfocus, "/unfocus  end the focus block"),
             "screen": Command(self.cmd_screen, "/screen  today's screen time"),
         }
-
-    async def cmd_focus(self, args: list[str]) -> str:
-        minutes = int(args[0]) if args and args[0].isdigit() else 50
-        until = self.watcher.start_focus(self.ctx.now(), minutes)
-        return f"🎯 Focus until {until.astimezone(self.s.tz):%H:%M}. Distractions are off-limits."
-
-    async def cmd_unfocus(self, args: list[str]) -> str:
-        self.watcher.stop_focus()
-        return "Focus block ended."
 
     async def cmd_screen(self, args: list[str]) -> str:
         return self.watcher.usage_report(self.ctx.now())

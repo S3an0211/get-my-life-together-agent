@@ -20,7 +20,7 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from . import accountability as acc
+from . import lockdown
 from .config import Settings
 from .db import Store
 
@@ -170,18 +170,15 @@ class Watcher:
         hay = f"{sample.process}\n{sample.title}".lower()
         return next((d for d in self.s.distractions if d in hay), None)
 
-    # ---- focus mode (stored so it survives restarts) -----------------------
+    # ---- focus mode (stored so it survives restarts; shared with the phone) -
     def focus_until(self) -> datetime | None:
-        v = self.store.get("focus_until")
-        return datetime.fromisoformat(v) if v else None
+        return lockdown.focus_until(self.store)
 
     def start_focus(self, now: datetime, minutes: int) -> datetime:
-        until = now + timedelta(minutes=minutes)
-        self.store.set("focus_until", until.isoformat())
-        return until
+        return lockdown.start_focus(self.store, now, minutes)
 
     def stop_focus(self) -> None:
-        self.store.set("focus_until", "")
+        lockdown.stop_focus(self.store)
 
     def decide(self, sample: Sample, now: datetime) -> Decision:
         """Pure decision given a sample. Also logs screen time."""
@@ -197,26 +194,11 @@ class Watcher:
         if not hit or (sample.idle_s >= IDLE_AWAY_S and not sample.games):
             return Decision()
 
-        overdue = [t for t in self.store.open_tasks() if t.due_at and t.due_at <= now]
-        worst = max(overdue, key=lambda t: t.nudge_level, default=None)
-        focus = self.focus_until()
-        in_focus = bool(focus and now < focus)
-        bedtime = self.s.bedtime_lockout and acc.in_quiet_hours(now, self.s.tz, self.s.quiet_start, self.s.quiet_end)
-
-        reason = None
-        should_block = False
-        if in_focus:
-            reason = f"You're in a focus block until {focus.astimezone(self.s.tz):%H:%M}, and that's *{hit}*."
-            should_block = True
-        elif bedtime:
-            reason = f"It's past bedtime and you're on *{hit}*. Sleep is the habit we're fixing. Shut it down."
-            should_block = True
-        elif worst:
-            late = acc.overdue_minutes(worst, now)
-            reason = f"👀 *{worst.title}* is {late} min overdue and you're on *{hit}*."
-            should_block = worst.nudge_level >= self.s.block_after_level
-        if not reason:
+        ld = lockdown.current(self.store, self.s, now)
+        if not ld:
             return Decision()
+        reason = ld.message(hit, self.s.tz, now)
+        should_block = ld.block
 
         close = None
         is_browser = target == sample.process and sample.is_browser

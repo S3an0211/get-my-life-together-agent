@@ -9,6 +9,7 @@ It can contribute any of:
   on_button(data) handles buttons it created with `self.button(...)`
   context(now)    extra lines for the router/planner prompt (what Claude should know)
   evening(now)    a section for the evening review
+  start()/stop()  set up / tear down long-lived things (e.g. an HTTP endpoint)
 
 Plugins never import Telegram. They return `Reply(text, buttons)` and the bot renders it,
 so the same plugin could later serve a phone app or voice front end.
@@ -96,6 +97,12 @@ class Plugin:
 
     def actions(self) -> dict[str, Action]:
         return {}
+
+    async def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        return None
 
     async def tick(self, now: datetime) -> list[Reply]:
         return []

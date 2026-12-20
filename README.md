@@ -9,7 +9,8 @@ Calendar blocks and alarms alone never worked for me, so this is built around **
 ```
               Telegram ─┐                 ┌─ plugins/expenses.py
   phone / PC            ├─ front ends ─ Agent core ─┤─ plugins/pcwatch.py   (Windows via WSL)
-              Discord ──┘   (frontends/)  (core.py)   └─ plugins/…  music, news, phone, calendar (next)
+              Discord ──┘   (frontends/)  (core.py)   ├─ plugins/phone.py     (Android via MacroDroid + Tailscale)
+                                                          └─ plugins/…  music, news, calendar (next)
                                               │
                          engine.py: tasks, nudges, habits, morning/evening
                          brain.py:  Claude sub-agents via your `claude` CLI login
@@ -27,6 +28,7 @@ Calendar blocks and alarms alone never worked for me, so this is built around **
 | **Tasks** | `/add essay tomorrow 3pm` or just text "remind me to do laundry tonight". When due you get a nudge with **Done / Doing it / Snooze / Tomorrow / Drop** buttons. |
 | **Insistence** | Ignored nudges repeat every 10→30 min and escalate in tone. Snoozes are counted; after 2 it asks *what's actually in the way* and the coach answers with one tiny next step. |
 | **PC watch** | Every minute: which Windows app is in front, idle time, and which **games are running** (anything launched from Steam, Epic or Riot library folders, detected by name even when alt-tabbed). If a task is overdue and you're on a game or a distracting site, it calls you out. With blocking on, it closes the game/app during `/focus`, after bedtime, or once a task has escalated. |
+| **Phone** | Opt-in (`LIFEAGENT_PHONE=1`). MacroDroid on the phone reports app opens and asks the agent before a distracting app opens; during a lockdown it bounces you to the home screen. Phone screen time, late-night unlock counts, optional Do Not Disturb at bedtime. Setup: [docs/phone-setup.md](docs/phone-setup.md). |
 | **Habits** | `/habit lights out 00:30`, `/habit gym 07:00 024` (Mon/Wed/Fri). Check-ins with Done/Skip, streaks 🔥, unanswered = missed. |
 | **Sleep** | Quiet hours = bedtime: no nudges, and games/distractions on the PC are called out (or closed). |
 | **Daily rhythm** | Morning plan by Claude; evening review with done vs missed, screen time, spending and one change for tomorrow. |
@@ -34,7 +36,9 @@ Calendar blocks and alarms alone never worked for me, so this is built around **
 
 Discord isn't treated as a distraction (it's also where coworking happens); the games you launch from it are.
 
-See [docs/roadmap.md](docs/roadmap.md) for phone (Samsung S23) control, calendar, coaching, music, news, deals and voice.
+**Lockdown rules** are shared by PC and phone: a `/focus` block or bedtime blocks right away; an overdue task calls you out, then blocks once it has been ignored long enough.
+
+See [docs/roadmap.md](docs/roadmap.md) for calendar, coaching, music, news, deals and voice.
 
 ## Setup (WSL)
 
@@ -84,6 +88,7 @@ Blocking only fires during a `/focus` block, after bedtime (`LIFEAGENT_BEDTIME_L
 /habit <name> <HH:MM> [days]   /habits   /unhabit <id>
 /spent <amount> <note> [#cat]  /money [days]
 /focus [min]   /unfocus   /screen
+/phone   /phonesetup
 /review
 ```
 

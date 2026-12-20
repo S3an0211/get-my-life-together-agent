@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
 from . import accountability as acc
+from . import lockdown
 from .brain import Brain, BrainError, extract_json, load_agent
 from .config import Settings
 from .db import Store
@@ -43,6 +44,7 @@ CORE_HELP = """*Get my life together* 🧭
 /habit <name> <HH:MM> [days]  e.g. `/habit lights out 00:30`, `/habit gym 07:00 024`
 /habits  streaks · /unhabit <id>
 
+/focus [minutes]  distractions on PC and phone are off-limits · /unfocus
 /review  evening review now"""
 
 FREE_TEXT_HELP = ('Or just text me normally ("remind me to do laundry tonight", '
@@ -84,6 +86,7 @@ class Agent:
             "tasks": self.cmd_tasks, "done": self.cmd_done, "drop": self.cmd_drop, "snooze": self.cmd_snooze,
             "habit": self.cmd_habit, "habits": self.cmd_habits, "unhabit": self.cmd_unhabit,
             "plan": self.cmd_plan, "review": self.cmd_review,
+            "focus": self.cmd_focus, "unfocus": self.cmd_unfocus,
         }
 
     # ---- plumbing ----------------------------------------------------------
@@ -272,6 +275,17 @@ class Agent:
         except BrainError as e:
             return f"Planner failed ({e}). Here's the raw list:\n" + self.engine.today_summary(self.now())
 
+    async def cmd_focus(self, args):
+        """Focus block: [minutes] distractions on PC and phone are off-limits"""
+        minutes = _id_arg(args) or 50
+        until = lockdown.start_focus(self.store, self.now(), minutes)
+        return f"🎯 Focus until {until.astimezone(self.s.tz):%H:%M}. Distractions on PC and phone are off-limits."
+
+    async def cmd_unfocus(self, args):
+        """End the focus block"""
+        lockdown.stop_focus(self.store)
+        return "Focus block ended."
+
     async def cmd_review(self, args):
         """Evening review now"""
         return await self.evening_text(self.engine.evening_review(self.now()))
@@ -420,6 +434,21 @@ class Agent:
     async def tick_once(self) -> None:
         for ev in self.engine.tick(self.now()):
             await self.push(await self.render(ev))
+
+    async def start_plugins(self) -> None:
+        for plugin in list(self.plugins.plugins):
+            try:
+                await plugin.start()
+            except Exception:
+                log.exception("plugin %s failed to start; disabling it", plugin.name)
+                self.plugins.plugins.remove(plugin)
+
+    async def stop_plugins(self) -> None:
+        for plugin in self.plugins.plugins:
+            try:
+                await plugin.stop()
+            except Exception:
+                log.exception("plugin %s failed to stop", plugin.name)
 
     async def run_background(self, period: float = 60) -> None:
         """Core tick every minute; each plugin on its own interval. Runs forever."""
