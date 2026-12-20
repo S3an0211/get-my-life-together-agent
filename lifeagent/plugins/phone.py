@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 
 from .. import lockdown
 from ..plugin import Command, Plugin, Reply
+from ..prefs import is_ignored
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,8 @@ class PhonePlugin(Plugin):
         return tok
 
     def matched(self, app: str, label: str) -> str | None:
+        if is_ignored(self.s, app, label):
+            return None
         hay = f"{app}\n{label}".lower()
         if any(d in hay for d in self.s.phone_distractions):
             return label or app

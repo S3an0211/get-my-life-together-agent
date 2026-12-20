@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
 from . import accountability as acc
-from . import lockdown
+from . import lockdown, prefs
 from .brain import Brain, BrainError, extract_json, load_agent
 from .config import Settings
 from .db import Store
@@ -45,10 +45,15 @@ CORE_HELP = """*Get my life together* 🧭
 /habits  streaks · /unhabit <id>
 
 /focus [minutes]  distractions on PC and phone are off-limits · /unfocus
-/review  evening review now"""
+/review  evening review now
+
+*Settings*
+/settings  what I can change · /set <name> <value>  e.g. `/set pc_block on` · /reset <name>
+/ignore <app>  never call out or close it, e.g. `/ignore wallpaper_engine` · /unignore <app>"""
 
 FREE_TEXT_HELP = ('Or just text me normally ("remind me to do laundry tonight", '
-                  '"spent 80 on boba") and I\'ll sort it out.')
+                  '"spent 80 on boba", "turn on pc blocking", "ignore that, it\'s just running") '
+                  "and I'll sort it out.")
 
 
 def task_buttons(task_id: int) -> Buttons:
@@ -75,6 +80,8 @@ class Agent:
     def __init__(self, settings: Settings, store: Store | None = None, registry: Registry | None = None):
         self.s = settings
         self.store = store or Store(settings.db_path)
+        # Chat-made setting changes go on top of .env before anything reads the settings.
+        self.prefs = prefs.Prefs(self.store, settings)
         self.engine = Engine(self.store, settings)
         self.brain = Brain(settings)
         self.ctx = AgentContext(self.store, settings, self.brain, self.engine, self.now, send=self.push)
@@ -87,6 +94,8 @@ class Agent:
             "habit": self.cmd_habit, "habits": self.cmd_habits, "unhabit": self.cmd_unhabit,
             "plan": self.cmd_plan, "review": self.cmd_review,
             "focus": self.cmd_focus, "unfocus": self.cmd_unfocus,
+            "settings": self.cmd_settings, "set": self.cmd_set, "reset": self.cmd_reset,
+            "ignore": self.cmd_ignore, "unignore": self.cmd_unignore,
         }
 
     # ---- plumbing ----------------------------------------------------------
@@ -155,6 +164,17 @@ class Agent:
                 return Reply(await self.route(text))
             except (BrainError, ValueError) as e:
                 log.warning("router failed: %s", e)
+        # Rule-based fallback: "ignore wallpaper engine", "turn off pc blocking".
+        if (cmd := prefs.parse_text(text)) is not None:
+            kind, name, value = cmd
+            try:
+                if kind == "ignore":
+                    return Reply(self.prefs.ignore(self._resolve_that(name)))
+                if kind == "unignore":
+                    return Reply(self.prefs.unignore(self._resolve_that(name)))
+                return Reply(self.prefs.set(name, value))
+            except ValueError as e:
+                return Reply(str(e))
         # Rule-based fallback: anything with a time in it becomes a task.
         _, when = split_when(text, self.now().astimezone(self.s.tz))
         if when:
@@ -286,6 +306,45 @@ class Agent:
         lockdown.stop_focus(self.store)
         return "Focus block ended."
 
+    async def cmd_settings(self, args):
+        """Settings I can change from chat"""
+        return self.prefs.overview()
+
+    async def cmd_set(self, args):
+        """Change a setting: <name> <value>"""
+        if len(args) < 2:
+            return "Usage: `/set pc_block on` · `/set bedtime 00:30` · `/set distractions +discord`. See /settings."
+        try:
+            return self.prefs.set(args[0], " ".join(args[1:]))
+        except ValueError as e:
+            return str(e)
+
+    async def cmd_reset(self, args):
+        """Put a setting back to its .env value: <name>"""
+        if not args:
+            return "Usage: `/reset pc_block`"
+        try:
+            return self.prefs.reset(" ".join(args))
+        except ValueError as e:
+            return str(e)
+
+    async def cmd_ignore(self, args):
+        """Never call out or close an app: <app>"""
+        if not args:
+            ignored = ", ".join(self.s.ignored_apps) or "nothing yet"
+            return f"Ignoring: {ignored}\nUsage: `/ignore wallpaper_engine` (or `/ignore that` for the last call-out)"
+        return self.prefs.ignore(self._resolve_that(" ".join(args)))
+
+    async def cmd_unignore(self, args):
+        """Watch an ignored app again: <app>"""
+        return self.prefs.unignore(" ".join(args)) if args else "Usage: `/unignore wallpaper_engine`"
+
+    def _resolve_that(self, name: str) -> str:
+        """'that' / 'it' means whatever I last called out on the PC."""
+        if name.strip().lower() in ("that", "it", "this", "that app", "it then"):
+            return self.store.get("last_pc_hit") or name
+        return name
+
     async def cmd_review(self, args):
         """Evening review now"""
         return await self.evening_text(self.engine.evening_review(self.now()))
@@ -317,6 +376,9 @@ class Agent:
         for h in self.store.habits():
             st = self.store.habit_status(h.id, local.date()) or "pending"
             lines.append(f"- id {h.id}: {h.name} at {h.at_time} days {h.days} (today: {st})")
+        lines.append(self.prefs.context())
+        if last_hit := self.store.get("last_pc_hit"):
+            lines.append(f"Last PC call-out was about: {last_hit}")
         extra = self.plugins.context(now)
         if extra:
             lines.append(extra)
@@ -324,6 +386,7 @@ class Agent:
 
     async def route(self, text: str) -> str:
         system = load_agent("router")
+        system += "\n\nSettings actions:\n- " + self.prefs.router_docs()
         docs = self.plugins.action_docs()
         if docs:
             system += "\n\nPlugin actions:\n" + docs
@@ -356,11 +419,21 @@ class Agent:
                 return f"🔁 habit `{h.id}` {h.name} at {h.at_time}"
             if kind == "habit_done" and self.store.get_habit(int(a["id"])):
                 return f"✅ habit done, streak {self.engine.mark_habit(int(a['id']), 'done', now)} 🔥"
+            if kind == "set_setting":
+                return self.prefs.set(str(a["name"]), str(a["value"]))
+            if kind == "reset_setting":
+                return self.prefs.reset(str(a["name"]))
+            if kind == "ignore_app":
+                return self.prefs.ignore(self._resolve_that(str(a["app"])))
+            if kind == "unignore_app":
+                return self.prefs.unignore(str(a["app"]))
             action = self.plugins.actions().get(kind)
             if action:
                 return action.handler(a)
         except (KeyError, ValueError, TypeError) as e:
             log.warning("bad action %s: %s", a, e)
+            if kind in ("set_setting", "reset_setting", "ignore_app") and isinstance(e, ValueError):
+                return f"⚠️ {e}"
         return ""
 
     # ---- buttons -----------------------------------------------------------
