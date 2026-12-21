@@ -80,6 +80,23 @@ LIFEAGENT_DISTRACTIONS=youtube,netflix,twitch,reddit,instagram,tiktok
 
 Blocking only fires during a `/focus` block, after bedtime (`LIFEAGENT_BEDTIME_LOCKOUT`), or when an overdue task has reached escalation level `LIFEAGENT_BLOCK_AFTER_LEVEL` (default 2, about 20 minutes of ignoring it).
 
+## Changing settings from chat
+
+You don't have to edit `.env` and restart. From Discord or Telegram:
+
+```
+/settings                       everything I can change, with current values
+/set pc_block on                start closing distracting apps
+/set bedtime 00:30              move quiet hours
+/set distractions +discord      add to (or -remove from) a list
+/reset pc_block                 back to the .env value
+/ignore wallpaper_engine        never call out or close it (PC and phone)
+/ignore that                    whatever I last called out
+/unignore wallpaper_engine
+```
+
+Plain text works too: "turn on pc blocking", "ignore that, it's just running in the background". Changes are saved in the database and survive restarts; `.env` only sets the starting values.
+
 ## Commands
 
 ```
@@ -89,6 +106,7 @@ Blocking only fires during a `/focus` block, after bedtime (`LIFEAGENT_BEDTIME_L
 /spent <amount> <note> [#cat]  /money [days]
 /focus [min]   /unfocus   /screen
 /phone   /phonesetup
+/settings   /set <name> <value>   /reset <name>   /ignore <app>   /unignore <app>
 /review
 ```
 

@@ -70,6 +70,10 @@ class Settings:
         "youtube", "netflix", "twitch", "reddit", "instagram", "facebook", "tiktok",
         "steam", "epicgameslauncher", "leagueclient", "league of legends", "valorant",
     ])
+    # Never called out or closed, on PC or phone, even if they look like a game or distraction.
+    # Matched against process name, window title, game folder and app label, ignoring case,
+    # spaces and underscores. Editable from chat with /ignore and /unignore.
+    ignored_apps: list[str] = field(default_factory=list)
     # Actually close distracting apps (otherwise: watch and call out only).
     pc_block: bool = False
     # Escalation level an overdue task must reach before blocking kicks in.
@@ -124,6 +128,8 @@ class Settings:
         s.pc_watch = e.get("LIFEAGENT_PC_WATCH", "auto")
         if e.get("LIFEAGENT_DISTRACTIONS"):
             s.distractions = [d.strip().lower() for d in e["LIFEAGENT_DISTRACTIONS"].split(",") if d.strip()]
+        if e.get("LIFEAGENT_IGNORE"):
+            s.ignored_apps = [d.strip().lower() for d in e["LIFEAGENT_IGNORE"].split(",") if d.strip()]
         s.pc_block = _bool(e.get("LIFEAGENT_PC_BLOCK", "0"))
         s.block_after_level = int(e.get("LIFEAGENT_BLOCK_AFTER_LEVEL", "2"))
         s.pc_block_browsers = _bool(e.get("LIFEAGENT_PC_BLOCK_BROWSERS", "0"))

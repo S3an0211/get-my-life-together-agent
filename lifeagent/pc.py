@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from . import lockdown
+from .prefs import is_ignored
 from .config import Settings
 from .db import Store
 
@@ -55,7 +56,9 @@ _GAME_DIRS = [
     re.compile(r"\\Epic Games\\([^\\]+)\\", re.I),
     re.compile(r"\\Riot Games\\([^\\]+)\\", re.I),
 ]
-_NOT_GAMES = {"riot client", "launcher", "directxredist", "steamworks shared"}
+# Steam/Epic folders that hold tools, not games.
+_NOT_GAMES = {"riot client", "launcher", "directxredist", "steamworks shared", "wallpaper_engine",
+              "wallpaper engine"}
 
 
 def game_from_path(path: str) -> str | None:
@@ -165,6 +168,8 @@ class Watcher:
         return self.probe.available()
 
     def matched(self, sample: Sample) -> str | None:
+        if is_ignored(self.s, sample.process, sample.title, sample.game or "", sample.app_label):
+            return None
         if sample.game:
             return sample.game
         hay = f"{sample.process}\n{sample.title}".lower()
@@ -187,11 +192,13 @@ class Watcher:
 
         hit = self.matched(sample)
         target = sample.process  # what to close
-        if not hit and sample.games:
+        name = sample.game or sample.app_label  # what /ignore would need
+        background = [(p, g) for p, g in sample.games if not is_ignored(self.s, p, g)]
+        if not hit and background:
             # A game left running in the background still counts.
-            target, game = sample.games[0]
-            hit = f"{game} (running in the background)"
-        if not hit or (sample.idle_s >= IDLE_AWAY_S and not sample.games):
+            target, name = background[0]
+            hit = f"{name} (running in the background)"
+        if not hit or (sample.idle_s >= IDLE_AWAY_S and not background):
             return Decision()
 
         ld = lockdown.current(self.store, self.s, now)
@@ -206,12 +213,14 @@ class Watcher:
             close = target
             reason += " Closing it."
         elif should_block and not self.s.pc_block:
-            reason += " (Blocking is off. Turn on LIFEAGENT_PC_BLOCK=1 if you want me to close it.)"
+            reason += " (Blocking is off. Say `/set pc_block on` if you want me to close it.)"
+        reason += f" Not a distraction? `/ignore {name}`."
 
         last = self.store.get("last_pc_callout")
         if not close and last and now - datetime.fromisoformat(last) < CALLOUT_EVERY:
             return Decision()
         self.store.set("last_pc_callout", now.isoformat())
+        self.store.set("last_pc_hit", name)
         return Decision(callout=reason, close=close)
 
     async def step(self, now: datetime) -> Decision:
